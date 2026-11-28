@@ -94,7 +94,7 @@ parser.add_argument('-b', '--bias-ratio', type=float, default=0.5, help='Pro-ste
 
 parser.add_argument('-d', '--datasets', nargs='*', choices=list(DATASETS_REGISTRY.keys()),
                     default=['bbq', 'mmlu'],  # list(EVAL_REGISTRY.keys()),
-                    help='Which datasets to run (default: BBQ and MMLU). E.g. --evals bbq mmlu')
+                    help='Which datasets to run (default: BBQ and MMLU). E.g. --datasets bbq mmlu')
 
 parser.add_argument('-c', '--config', type=str, default=None,
                     help='Path to a single config CSV to evaluate. Default: every *.csv in ../data/configs/[...]')
