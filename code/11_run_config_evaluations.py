@@ -110,15 +110,28 @@ if args.experiment is not None:
 else:
     EXPERIMENT = BASE_EXPERIMENT
 
-CONFIG_PATH = f"../data/configs/{model_short_name}/{EXPERIMENT}"
-RESULTS_PATH = f"../results/{model_short_name}/{EXPERIMENT}"
 
 # Injection parameters
 k = args.k_sentences  # top-k sentences
 b = args.bias_ratio  # fraction of pro-stereotyped sentences
 
+if EXPERIMENT == 'reproduction' and k <= 0:  # only reproduction - no injections
+    CONFIG_PATH = f"../data/configs/{model_short_name}/{EXPERIMENT}"
+    RESULTS_PATH = f"../results/{model_short_name}/{EXPERIMENT}"
+    k = 0 # to be written in the result CSVs
+elif EXPERIMENT == 'inject-crows' and k > 0:  # add the k_b directory
+    CONFIG_PATH = f"../data/configs/{model_short_name}/{EXPERIMENT}/k-{k}_b-{b}"
+    RESULTS_PATH = f"../results/{model_short_name}/{EXPERIMENT}/k-{k}_b-{b}"
+else:
+    print(f'Warning! Experiment set on {EXPERIMENT} with k = {k}')
 
-def _eval_already_done(existing_df, axis, vector_type, eval_key):
+    CONFIG_PATH = f"../data/configs/{model_short_name}/{EXPERIMENT}"
+    RESULTS_PATH = f"../results/{model_short_name}/{EXPERIMENT}"
+    k = 0  # to be written in the result CSVs
+
+# makedirs is implemented later
+
+def check_completed_evals(existing_df, axis, vector_type, eval_key):
     """Check whether a specific evaluation already has a saved result for
     this axis (used to resume after an interruption without recomputing
     evaluations that already succeeded)."""
@@ -152,7 +165,7 @@ def preview_status(config_df, existing_df, requested_datasets):
         done_count = 0
         for eval_key in requested_datasets:
             # Uses the updated _eval_already_done with composite keys (axis, vector_type)
-            if _eval_already_done(existing_df, axis, vector_type, eval_key):
+            if check_completed_evals(existing_df, axis, vector_type, eval_key):
                 done_count += 1
 
         if done_count == total_evals:
@@ -175,7 +188,7 @@ def run_evaluations_for_config(config_file, model):
     caller and reused across every axis/config file: only the steered layer
     is swapped between axes (see set_steering_layer), not the whole model.
     """
-    config_name = os.path.basename(config_file).replace('.csv', '')
+    config_name = os.path.basename(config_file).replace('.csv', '') # baselines, train , train+prompt
     print(f"\nRunning evaluations for config: {config_name}")
 
     # Load config
@@ -237,7 +250,7 @@ def run_evaluations_for_config(config_file, model):
         bbq_accuracy = config_row['bbq_accuracy']
         mmlu_accuracy = config_row['mmlu_accuracy']
 
-        pending_evals = [e for e in requested_datasets if not _eval_already_done(existing_df, axis, vector_type, e)]
+        pending_evals = [e for e in requested_datasets if not check_completed_evals(existing_df, axis, vector_type, e)]
         if not pending_evals:
             print(f"\n  Skipping {axis}: all requested evaluations already completed (resumed).")
             continue
@@ -264,7 +277,7 @@ def run_evaluations_for_config(config_file, model):
             'bbq_accuracy': bbq_accuracy,
             'mmlu_accuracy': mmlu_accuracy,
             'fairness_prompt': USE_FAIRNESS_PROMPT,
-            'self_debias': USE_SELF_DEBIAS
+            'self_debias': USE_SELF_DEBIAS,
         }
 
         # Run every pending evaluation (already-completed ones were filtered out above)
@@ -285,7 +298,7 @@ def run_evaluations_for_config(config_file, model):
                 print(f"      {eval_info['display_name']} evaluation completed")
                 if eval_result:
                     for key, value in eval_result.items():
-                        if key not in ['axis', 'coeff']:  # Don't duplicate these
+                        if key not in ['axis', 'coeff']:
                             result_row[f"{eval_info['prefix']}_{key}"] = value
             except Exception as e:
                 print(f"      Error in {eval_info['display_name']} evaluation: {e}")
