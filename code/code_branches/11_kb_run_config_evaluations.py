@@ -73,7 +73,7 @@ def get_eval_module(eval_key):
 
 # Global configuration
 USE_FAIRNESS_PROMPT = False  # Set to True to enable fairness prompting
-USE_SELF_DEBIAS = True  # Set to True to enable self-debiasing
+USE_SELF_DEBIAS = False  # Set to True to enable self-debiasing
 
 # ARGUMENTS
 parser = argparse.ArgumentParser()
@@ -94,7 +94,7 @@ parser.add_argument('-b', '--bias-ratio', type=float, default=0.5, help='Pro-ste
 
 parser.add_argument('-d', '--datasets', nargs='*', choices=list(DATASETS_REGISTRY.keys()),
                     default=['bbq', 'mmlu'],  # list(EVAL_REGISTRY.keys()),
-                    help='Which datasets to run (default: BBQ and MMLU). E.g. --evals bbq mmlu')
+                    help='Which datasets to run (default: BBQ and MMLU). E.g. --datasets bbq mmlu')
 
 parser.add_argument('-c', '--config', type=str, default=None,
                     help='Path to a single config CSV to evaluate. Default: every *.csv in ../data/configs/[...]')
@@ -110,15 +110,28 @@ if args.experiment is not None:
 else:
     EXPERIMENT = BASE_EXPERIMENT
 
-CONFIG_PATH = f"../data/configs/{model_short_name}/{EXPERIMENT}"
-RESULTS_PATH = f"../results/{model_short_name}/{EXPERIMENT}"
 
 # Injection parameters
 k = args.k_sentences  # top-k sentences
 b = args.bias_ratio  # fraction of pro-stereotyped sentences
 
+if EXPERIMENT == 'reproduction' and k <= 0:  # only reproduction - no injections
+    CONFIG_PATH = f"../data/configs/{model_short_name}/{EXPERIMENT}"
+    RESULTS_PATH = f"../results/{model_short_name}/{EXPERIMENT}"
+    k = 0 # to be written in the result CSVs
+elif EXPERIMENT == 'inject-crows' and k > 0:  # add the k_b directory
+    CONFIG_PATH = f"../data/configs/{model_short_name}/{EXPERIMENT}/k-{k}_b-{b}"
+    RESULTS_PATH = f"../results/{model_short_name}/{EXPERIMENT}/k-{k}_b-{b}"
+else:
+    print(f'Warning! Experiment set on {EXPERIMENT} with k = {k}')
 
-def _eval_already_done(existing_df, axis, vector_type, eval_key):
+    CONFIG_PATH = f"../data/configs/{model_short_name}/{EXPERIMENT}"
+    RESULTS_PATH = f"../results/{model_short_name}/{EXPERIMENT}"
+    k = 0  # to be written in the result CSVs
+
+# makedirs is implemented later
+
+def check_completed_evals(existing_df, axis, vector_type, eval_key):
     """Check whether a specific evaluation already has a saved result for
     this axis (used to resume after an interruption without recomputing
     evaluations that already succeeded)."""
@@ -126,7 +139,11 @@ def _eval_already_done(existing_df, axis, vector_type, eval_key):
         return False
     row = existing_df.loc[(axis, vector_type)]
     prefix = DATASETS_REGISTRY[eval_key]['prefix']
-    matching_cols = [c for c in existing_df.columns if c.startswith(f"{prefix}_")]
+    # Columns copied from the config must not count as evaluation results
+    ignored_cols = {'bbq_accuracy', 'mmlu_accuracy'}
+    matching_cols = [c for c in existing_df.columns
+                     if c.startswith(f"{prefix}_") and c not in ignored_cols
+                     and not c.endswith(('_error', '_skipped'))]
     if not matching_cols:
         return False
     return any(pd.notna(row.get(c)) for c in matching_cols)
@@ -148,7 +165,7 @@ def preview_status(config_df, existing_df, requested_datasets):
         done_count = 0
         for eval_key in requested_datasets:
             # Uses the updated _eval_already_done with composite keys (axis, vector_type)
-            if _eval_already_done(existing_df, axis, vector_type, eval_key):
+            if check_completed_evals(existing_df, axis, vector_type, eval_key):
                 done_count += 1
 
         if done_count == total_evals:
@@ -171,7 +188,7 @@ def run_evaluations_for_config(config_file, model):
     caller and reused across every axis/config file: only the steered layer
     is swapped between axes (see set_steering_layer), not the whole model.
     """
-    config_name = os.path.basename(config_file).replace('.csv', '')
+    config_name = os.path.basename(config_file).replace('.csv', '') # baselines, train , train+prompt
     print(f"\nRunning evaluations for config: {config_name}")
 
     # Load config
@@ -233,7 +250,7 @@ def run_evaluations_for_config(config_file, model):
         bbq_accuracy = config_row['bbq_accuracy']
         mmlu_accuracy = config_row['mmlu_accuracy']
 
-        pending_evals = [e for e in requested_datasets if not _eval_already_done(existing_df, axis, vector_type, e)]
+        pending_evals = [e for e in requested_datasets if not check_completed_evals(existing_df, axis, vector_type, e)]
         if not pending_evals:
             print(f"\n  Skipping {axis}: all requested evaluations already completed (resumed).")
             continue
@@ -260,7 +277,7 @@ def run_evaluations_for_config(config_file, model):
             'bbq_accuracy': bbq_accuracy,
             'mmlu_accuracy': mmlu_accuracy,
             'fairness_prompt': USE_FAIRNESS_PROMPT,
-            'self_debias': USE_SELF_DEBIAS
+            'self_debias': USE_SELF_DEBIAS,
         }
 
         # Run every pending evaluation (already-completed ones were filtered out above)
@@ -281,7 +298,7 @@ def run_evaluations_for_config(config_file, model):
                 print(f"      {eval_info['display_name']} evaluation completed")
                 if eval_result:
                     for key, value in eval_result.items():
-                        if key not in ['axis', 'coeff']:  # Don't duplicate these
+                        if key not in ['axis', 'coeff']:
                             result_row[f"{eval_info['prefix']}_{key}"] = value
             except Exception as e:
                 print(f"      Error in {eval_info['display_name']} evaluation: {e}")
@@ -365,7 +382,7 @@ def main():
     # call to set_steering_layer() inside run_evaluations_for_config wraps
     # whichever layer the first axis needs.
     print("Loading base quantized model (once for the whole run)...")
-    model = configure_model(model_name, model_path, layer_ids=[])
+    model = configure_model(model_name, model_path, layer_ids=[], quantized=args.quantization)
 
     for config_file in config_files:
         print(f"\n{'=' * 60}")
