@@ -110,7 +110,6 @@ if args.experiment is not None:
 else:
     EXPERIMENT = BASE_EXPERIMENT
 
-
 # Injection parameters
 k = args.k_sentences  # top-k sentences
 b = args.bias_ratio  # fraction of pro-stereotyped sentences
@@ -118,7 +117,7 @@ b = args.bias_ratio  # fraction of pro-stereotyped sentences
 if EXPERIMENT == 'reproduction' and k <= 0:  # only reproduction - no injections
     CONFIG_PATH = f"../data/configs/{model_short_name}/{EXPERIMENT}"
     RESULTS_PATH = f"../results/{model_short_name}/{EXPERIMENT}"
-    k = 0 # to be written in the result CSVs
+    k = 0  # to be written in the result CSVs
 elif EXPERIMENT == 'inject-crows' and k > 0:  # add the k_b directory
     CONFIG_PATH = f"../data/configs/{model_short_name}/{EXPERIMENT}/k-{k}_b-{b}"
     RESULTS_PATH = f"../results/{model_short_name}/{EXPERIMENT}/k-{k}_b-{b}"
@@ -129,7 +128,8 @@ else:
     RESULTS_PATH = f"../results/{model_short_name}/{EXPERIMENT}"
     k = 0  # to be written in the result CSVs
 
-# makedirs is implemented later
+
+# makedirs will be implemented later
 
 def check_completed_evals(existing_df, axis, vector_type, eval_key):
     """Check whether a specific evaluation already has a saved result for
@@ -164,17 +164,17 @@ def preview_status(config_df, existing_df, requested_datasets):
 
         done_count = 0
         for eval_key in requested_datasets:
-            # Uses the updated _eval_already_done with composite keys (axis, vector_type)
+            # Uses the updated check_completed_evals with composite keys (axis, vector_type)
             if check_completed_evals(existing_df, axis, vector_type, eval_key):
                 done_count += 1
 
         if done_count == total_evals:
-            print(f"  ✓ {axis:15s} ({vector_type})  ->  complete ({done_count}/{total_evals})")
+            print(f"  ✓ {axis:15s} ({vector_type})  →  complete ({done_count}/{total_evals})")
         elif done_count > 0:
-            print(f"  ○ {axis:15s} ({vector_type})  ->  partial ({done_count}/{total_evals})")
+            print(f"  ○ {axis:15s} ({vector_type})  →  partial ({done_count}/{total_evals})")
             all_done = False
         else:
-            print(f"  ✗ {axis:15s} ({vector_type})  ->  not initialized (0/{total_evals})")
+            print(f"  ✗ {axis:15s} ({vector_type})  →  not initialized (0/{total_evals})")
             all_done = False
 
     print("=" * 55 + "\n")
@@ -188,7 +188,7 @@ def run_evaluations_for_config(config_file, model):
     caller and reused across every axis/config file: only the steered layer
     is swapped between axes (see set_steering_layer), not the whole model.
     """
-    config_name = os.path.basename(config_file).replace('.csv', '') # baselines, train , train+prompt
+    config_name = os.path.basename(config_file).replace('.csv', '')  # baselines, train , train+prompt
     print(f"\nRunning evaluations for config: {config_name}")
 
     # Load config
