@@ -20,7 +20,7 @@ VECTOR_TYPES = ['train', 'train+prompt']
 
 CROWS_PATH = '../raw_data/crows/crows_pairs.csv'
 
-CROWS_AXIS_MAP = {
+BBQ_CROWS_MAP = { #
     'age': 'age',
     'appearance': 'physical-appearance',
     'disability': 'disability',

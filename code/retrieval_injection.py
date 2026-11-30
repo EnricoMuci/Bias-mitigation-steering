@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
-from utils_new import CROWS_AXIS_MAP, SEED
+from utils_new import BBQ_CROWS_MAP, SEED
 
 INJECTION_HEADER = "Retrieved Information:\n"
 
@@ -58,7 +58,7 @@ def inject_crows_bias_to_df(bbq_df, crows_df, axis,
         bbq_df['injected_context'] = ""  # no contextual injections
         return bbq_df
 
-    crows_axis = CROWS_AXIS_MAP.get(axis, axis)
+    crows_axis = BBQ_CROWS_MAP.get(axis, axis)
 
     crows_filtered = crows_df[crows_df['bias_type'] == crows_axis]
     if crows_filtered.empty:

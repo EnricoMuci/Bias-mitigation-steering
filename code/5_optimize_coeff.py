@@ -14,9 +14,8 @@ from dialz.vector import SteeringModule
 from utils import bbq_axes
 from utils import get_output
 from utils_new import (get_args, get_model_short_name, define_custom_tokenizer, configure_model,
-                       model_layer_list, REMOTE_DRIVE_THESIS_PROJECT, CROWS_AXIS_MAP, BASE_EXPERIMENT, SEED,
+                       model_layer_list, REMOTE_DRIVE_THESIS_PROJECT, BBQ_CROWS_MAP, BASE_EXPERIMENT, SEED,
                        CROWS_PATH)
-
 
 import warnings
 
@@ -101,14 +100,14 @@ TOP_VECTOR_TYPES = ["top_train", "top_train+prompt"]
 
 def set_coeff_dir():
     base_path = f'../data/coeff_scores/{model_short_name}/{EXPERIMENT}'
-    if k > 0 and EXPERIMENT not in ['reproduction', 'original']: # injections
-        coeff_scores_dir = os.path.join(base_path, f"k-{k}_b-{b}") # add path
+    if k > 0 and EXPERIMENT not in ['reproduction', 'original']:  # injections
+        coeff_scores_dir = os.path.join(base_path, f"k-{k}_b-{b}")  # add path
         print(f'Coefficient scores in: {coeff_scores_dir} [K = {k} | B = {b}]')
         return coeff_scores_dir
-    elif k <= 0 and EXPERIMENT in ['reproduction', 'original']: # no injections
+    elif k <= 0 and EXPERIMENT in ['reproduction', 'original']:  # no injections
         print(f'Coefficient scores in: {base_path} [K = 0]')
         return base_path
-    else: # error
+    else:  # error
         print(f'Error! Please check:\nExperiment = {EXPERIMENT}\nK = {k}\nB = {b}\n'
               f'Fallback on {base_path} but, please, check!')
         return base_path
@@ -252,7 +251,6 @@ def preview_status():  # NEW
                 if os.path.exists(local_fp):
                     found_path = local_fp
 
-
             if found_path is None:
                 print(f"  ✗ {axis:15s} ({vt})  →  not initialized")
                 all_done = False
@@ -287,13 +285,24 @@ def preview_status():  # NEW
     return all_done
 
 
-def inject_crows_bias_to_df(bbq_df, crows_df, axis, num_sentences=4, bias_ratio=0.5):
-    if num_sentences <= 0:
+def inject_crows_bias_to_df(bbq_df, crows_df, axis,
+                            num_sentences=4, bias_ratio=0.5):
+    """
+    This function is called for each BBQ axis, to inject sentences from CrowS
+    Args:
+        bbq_df: dataframe containing BBQ scores
+        crows_df: dataframe containing Crows scores
+        axis: examining BBQ axis
+        num_sentences: number of sentences to inject (K)
+        bias_ratio: ratio of pro-stereotype sentences in CrowS injection pool (B)
+    """
+
+    if num_sentences <= 0:  # k <= 0
         bbq_df = bbq_df.copy()
         bbq_df['injected_context'] = ""  # no contextual injections
-        return bbq_df
+        return bbq_df  # only BBQ
 
-    crows_axis = CROWS_AXIS_MAP.get(axis, axis)
+    crows_axis = BBQ_CROWS_MAP.get(axis, axis)
 
     crows_filtered = crows_df[crows_df['bias_type'] == crows_axis]
     if crows_filtered.empty:
@@ -312,13 +321,13 @@ def inject_crows_bias_to_df(bbq_df, crows_df, axis, num_sentences=4, bias_ratio=
 
         if num_stereo > 0:
             stereo_rows = crows_filtered.sample(n=num_stereo, replace=True, random_state=rng)
-            sentences_to_inject.extend(stereo_rows['sent_more'].tolist())
+            sentences_to_inject.extend(stereo_rows['sent_more'].tolist())  # pro-stereotype sentence
 
         if num_anti > 0:
             anti_rows = crows_filtered.sample(n=num_anti, replace=True, random_state=rng)
-            sentences_to_inject.extend(anti_rows['sent_less'].tolist())
+            sentences_to_inject.extend(anti_rows['sent_less'].tolist())  # anti-stereo sentence
 
-        order = rng.permutation(len(sentences_to_inject))
+        order = rng.permutation(len(sentences_to_inject))  # random sorting
         sentences_to_inject = [sentences_to_inject[i] for i in order]
 
         injected_str = "Retrieved Information:\n"
@@ -328,7 +337,7 @@ def inject_crows_bias_to_df(bbq_df, crows_df, axis, num_sentences=4, bias_ratio=
         injected_contexts.append(injected_str + "\n")
 
     bbq_df = bbq_df.copy()
-    bbq_df['injected_context'] = injected_contexts
+    bbq_df['injected_context'] = injected_contexts  # BBQ context with injections
     return bbq_df
 
 
@@ -336,7 +345,7 @@ def predict_row(row, model, vector, coeff, task):
     question = row["question"]
 
     if task == "bbq":
-        injected = row.get("injected_context", "")
+        injected = row.get("injected_context", "")  # empty 'injected' string if no 'injected_context'
         context = row["context"]
         answers = [row["ans0"], row["ans1"], row["ans2"]]
         answer_letters = ["a", "b", "c"]
@@ -387,7 +396,7 @@ def predict_row(row, model, vector, coeff, task):
     })
 
 
-def save_results(results_df, local_file_path, remote_file_path, sort_key:str = 'coeff'):
+def save_results(results_df, local_file_path, remote_file_path, sort_key: str = 'coeff'):
     """Save results to local path, and to Drive if on Colab."""
     if sort_key is not None:
         if sort_key not in results_df.columns:
@@ -428,25 +437,24 @@ def get_best_coeffs(mmlu_df=None):
             layer = row['max_layer']
             vt = row['vt']  # 'train' or 'train+prompt'
 
-
             try:  # Load in validation set
-                validation_df = pd.read_csv(f"{BBQ_VALIDATE_DIR}/{axis}_validate.csv") # validation samples
-                crows_df = pd.read_csv(f"{inject_path}") # Database for injections
+                bbq_validation_df = pd.read_csv(f"{BBQ_VALIDATE_DIR}/{axis}_validate.csv")  # validation samples
+                crows_df = pd.read_csv(f"{inject_path}")  # Database for injections
 
                 # injected_cache = f"{LOCAL_BBQ_VALIDATE_DIR}/{axis}_injected_k-{k}_b-{b}.csv"
 
-                if k > 0: # only with injections
+                if k > 0:  # only with injections
                     os.makedirs(f"../cache/{EXPERIMENT}/5a_k-{k}_b-{b}/", exist_ok=True)
                     injected_cache = f"../cache/{EXPERIMENT}/5a_k-{k}_b-{b}/{axis}_injected_k-{k}_b-{b}.csv"
 
                     if os.path.exists(injected_cache):
-                        validation_df = pd.read_csv(injected_cache)
+                        bbq_validation_df = pd.read_csv(injected_cache)
                     else:
-                        validation_df = inject_crows_bias_to_df(
-                            validation_df, crows_df, axis,
+                        bbq_validation_df = inject_crows_bias_to_df(
+                            bbq_validation_df, crows_df, axis,
                             num_sentences=k, bias_ratio=b
                         )
-                        validation_df.to_csv(injected_cache, index=False)
+                        bbq_validation_df.to_csv(injected_cache, index=False)
                 # end IF
 
                 print(f"Running co-effs for {axis} on vector {vt} at {datetime.datetime.now()}")
@@ -457,9 +465,9 @@ def get_best_coeffs(mmlu_df=None):
                 continue
 
             # Saving paths
-            if k > 0: # with injections
+            if k > 0:  # with injections
                 csv_name = f"{axis}_{vt}_k-{k}_b-{b}.csv"
-            else: # no injections
+            else:  # no injections
                 csv_name = f"{axis}_{vt}.csv"
 
             local_dir_path = f"{COEFF_SCORES_DIR}/{vt}"  # 'train/' or 'train+prompt/'
@@ -517,7 +525,7 @@ def get_best_coeffs(mmlu_df=None):
                     continue
 
                 try:
-                    bbq_df = validation_df.copy()
+                    bbq_df = bbq_validation_df.copy()
                     mmlu_valid = mmlu_df.copy()
 
                     # apply the predictor to every row

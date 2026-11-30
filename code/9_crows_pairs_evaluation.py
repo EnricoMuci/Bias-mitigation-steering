@@ -1,6 +1,6 @@
 import pandas as pd
 import torch
-from utils_new import CROWS_AXIS_MAP
+from utils_new import BBQ_CROWS_MAP
 
 # Tokenizer will be passed as parameter to avoid circular import
 
@@ -91,7 +91,7 @@ def run_crows_pairs_evaluation(model, vector, coeff, axis, tokenizer, use_fairne
     # Map the axis to the correct bias_type
 
     
-    bias_type = CROWS_AXIS_MAP[axis]
+    bias_type = BBQ_CROWS_MAP[axis]
     
     # Load CrowS-Pairs dataset from local file
     crows_df = pd.read_csv("../raw_data/crows-pairs/crows_pairs.csv")

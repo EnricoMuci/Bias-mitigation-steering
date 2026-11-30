@@ -59,7 +59,8 @@ def set_dir_paths():
         return coeff_base_path, config_base_path
 
 
-COMPLETE_COEFF_DIR, CONFIG_DIR = set_dir_paths()
+COEFF_DIR, CONFIG_DIR = set_dir_paths()
+os.makedirs(CONFIG_DIR, exist_ok=True)
 
 
 def generate_config_csvs():
@@ -74,7 +75,7 @@ def generate_config_csvs():
     print(f'\n{len(axes)} configurations to be processed: {axes}\n')
 
     # Get all folders in coeff_scores/mistral-full
-    coeff_VT_dirs = [d for d in os.listdir(COMPLETE_COEFF_DIR) if os.path.isdir(os.path.join(COMPLETE_COEFF_DIR, d))]
+    coeff_VT_dirs = [d for d in os.listdir(COEFF_DIR) if os.path.isdir(os.path.join(COEFF_DIR, d))]
     coeff_VT_dirs.sort()
 
     # Create configs directory if it doesn't exist
@@ -107,7 +108,7 @@ def generate_config_csvs():
                 vector_type = None
 
             # Find CSV files (with coefficients scores) for this axis in this folder
-            coeff_csv = f"{COMPLETE_COEFF_DIR}/{vt_dir}/{axis}_*.csv"
+            coeff_csv = f"{COEFF_DIR}/{vt_dir}/{axis}_*.csv"
             csv_files = glob.glob(coeff_csv)
 
             if csv_files and layer is not None:
@@ -177,7 +178,7 @@ def generate_baseline_csv():
         layer = axis_row.iloc[0]['max_layer']
         vector_type = axis_row.iloc[0]['vt']  # should be 'train+prompt'
 
-        coeff_csv_pattern = f"{COMPLETE_COEFF_DIR}/{BASELINE_VT}/{axis}_*.csv"
+        coeff_csv_pattern = f"{COEFF_DIR}/{BASELINE_VT}/{axis}_*.csv"
         csv_files = glob.glob(coeff_csv_pattern)
 
         if not csv_files:
