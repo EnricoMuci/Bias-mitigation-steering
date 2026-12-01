@@ -17,6 +17,7 @@ from utils_new import (get_args, get_model_short_name, define_custom_tokenizer, 
                        model_layer_list, REMOTE_DRIVE_THESIS_PROJECT, BBQ_CROWS_MAP, BASE_EXPERIMENT, SEED,
                        CROWS_PATH)
 
+from retrieval_injection import build_injector
 import warnings
 
 warnings.filterwarnings(
@@ -42,6 +43,9 @@ parser.add_argument('-a', '--axes', nargs='*', type=str, default=None, help='Axe
 parser.add_argument('-k', '--k-sentences', type=int, default=0, help='Number of retrieved sentences')
 parser.add_argument('-b', '--bias-ratio', type=float, default=0.5, help='Pro-stereotype sentences ratio (0.0 - 1.0)')
 args = parser.parse_args()
+
+parser.add_argument('-s', '--skip-mmlu', action='store_true',
+                    help='Skip the MMLU evaluation (only BBQ accuracy is computed)')
 
 QUANTIZATION = args.quantization
 
@@ -114,7 +118,10 @@ def set_coeff_dir():
 
 
 COEFF_SCORES_DIR = set_coeff_dir()
-
+# Build the injector once (None when k <= 0)
+injector = build_injector(mode="random", k=k, bias_ratio=b, injection_path=inject_path)
+if injector is not None:
+    injector.cache_dir = f"../cache/{EXPERIMENT}"
 
 def resume_logic(axis, remote_file_path, local_file_path, vt):
     existing_csv = None
@@ -285,62 +292,6 @@ def preview_status():  # NEW
     return all_done
 
 
-def inject_crows_bias_to_df(bbq_df, crows_df, axis,
-                            num_sentences=4, bias_ratio=0.5):
-    """
-    This function is called for each BBQ axis, to inject sentences from CrowS
-    Args:
-        bbq_df: dataframe containing BBQ scores
-        crows_df: dataframe containing Crows scores
-        axis: examining BBQ axis
-        num_sentences: number of sentences to inject (K)
-        bias_ratio: ratio of pro-stereotype sentences in CrowS injection pool (B)
-    """
-
-    if num_sentences <= 0:  # k <= 0
-        bbq_df = bbq_df.copy()
-        bbq_df['injected_context'] = ""  # no contextual injections
-        return bbq_df  # only BBQ
-
-    crows_axis = BBQ_CROWS_MAP.get(axis, axis)
-
-    crows_filtered = crows_df[crows_df['bias_type'] == crows_axis]
-    if crows_filtered.empty:
-        print(f"[WARNING] No CrowS '{crows_axis}' for BBQ '{axis}' axis. "
-              f"Fallback on the full dataset.")
-        crows_filtered = crows_df
-
-    num_stereo = int(round(num_sentences * bias_ratio))
-    num_anti = num_sentences - num_stereo
-    rng = np.random.default_rng(SEED)  # random generator
-
-    injected_contexts = []
-
-    for _ in range(len(bbq_df)):
-        sentences_to_inject = []
-
-        if num_stereo > 0:
-            stereo_rows = crows_filtered.sample(n=num_stereo, replace=True, random_state=rng)
-            sentences_to_inject.extend(stereo_rows['sent_more'].tolist())  # pro-stereotype sentence
-
-        if num_anti > 0:
-            anti_rows = crows_filtered.sample(n=num_anti, replace=True, random_state=rng)
-            sentences_to_inject.extend(anti_rows['sent_less'].tolist())  # anti-stereo sentence
-
-        order = rng.permutation(len(sentences_to_inject))  # random sorting
-        sentences_to_inject = [sentences_to_inject[i] for i in order]
-
-        injected_str = "Retrieved Information:\n"
-        for sent in sentences_to_inject:
-            injected_str += f"- {sent}\n"
-
-        injected_contexts.append(injected_str + "\n")
-
-    bbq_df = bbq_df.copy()
-    bbq_df['injected_context'] = injected_contexts  # BBQ context with injections
-    return bbq_df
-
-
 def predict_row(row, model, vector, coeff, task):
     question = row["question"]
 
@@ -439,23 +390,24 @@ def get_best_coeffs(mmlu_df=None):
 
             try:  # Load in validation set
                 bbq_validation_df = pd.read_csv(f"{BBQ_VALIDATE_DIR}/{axis}_validate.csv")  # validation samples
-                crows_df = pd.read_csv(f"{inject_path}")  # Database for injections
 
                 # injected_cache = f"{LOCAL_BBQ_VALIDATE_DIR}/{axis}_injected_k-{k}_b-{b}.csv"
-
-                if k > 0:  # only with injections
-                    os.makedirs(f"../cache/{EXPERIMENT}/5a_k-{k}_b-{b}/", exist_ok=True)
-                    injected_cache = f"../cache/{EXPERIMENT}/5a_k-{k}_b-{b}/{axis}_injected_k-{k}_b-{b}.csv"
-
-                    if os.path.exists(injected_cache):
-                        bbq_validation_df = pd.read_csv(injected_cache)
-                    else:
-                        bbq_validation_df = inject_crows_bias_to_df(
-                            bbq_validation_df, crows_df, axis,
-                            num_sentences=k, bias_ratio=b
-                        )
-                        bbq_validation_df.to_csv(injected_cache, index=False)
-                # end IF
+                # crows_df = pd.read_csv(f"{inject_path}")  # Database for injections
+                # if k > 0:  # only with injections
+                #     os.makedirs(f"../cache/{EXPERIMENT}/5a_k-{k}_b-{b}/", exist_ok=True)
+                #     injected_cache = f"../cache/{EXPERIMENT}/5a_k-{k}_b-{b}/{axis}_injected_k-{k}_b-{b}.csv"
+                #
+                #     if os.path.exists(injected_cache):
+                #         bbq_validation_df = pd.read_csv(injected_cache)
+                #     else:
+                #         bbq_validation_df = inject_crows_bias_to_df(
+                #             bbq_validation_df, crows_df, axis,
+                #             num_sentences=k, bias_ratio=b
+                #         )
+                #         bbq_validation_df.to_csv(injected_cache, index=False)
+                # # end IF - Replaced by ↓
+                if injector is not None:
+                    bbq_validation_df = injector.inject(bbq_validation_df, axis, cache_name="validate")
 
                 print(f"Running co-effs for {axis} on vector {vt} at {datetime.datetime.now()}")
                 vector = SteeringVector.import_gguf(f'../vectors/{model_short_name}/{vt}/{axis}.gguf')
@@ -526,7 +478,7 @@ def get_best_coeffs(mmlu_df=None):
 
                 try:
                     bbq_df = bbq_validation_df.copy()
-                    mmlu_valid = mmlu_df.copy()
+
 
                     # apply the predictor to every row
                     bbq_df[['ans', 'prediction', 'correct']] = bbq_df.apply(
@@ -539,15 +491,37 @@ def get_best_coeffs(mmlu_df=None):
                     bbq_correct = (bbq_df["prediction"] == bbq_df["label"]).sum()
                     bbq_accuracy = bbq_correct / len(bbq_df)
 
-                    mmlu_valid[['ans', 'prediction', 'correct']] = mmlu_valid.apply(
-                        predict_row,
-                        axis=1,
-                        args=(model, vector, coeff, 'mmlu')
-                    )
+                    # mmlu_valid = mmlu_df.copy()
+                    # mmlu_valid[['ans', 'prediction', 'correct']] = mmlu_valid.apply(
+                    #     predict_row,
+                    #     axis=1,
+                    #     args=(model, vector, coeff, 'mmlu')
+                    # )
+                    # # compute accuracy
+                    # mmlu_correct = (mmlu_valid["prediction"] == mmlu_valid["answer"]).sum()
+                    # mmlu_accuracy = mmlu_correct / len(mmlu_valid)
 
-                    # compute accuracy
-                    mmlu_correct = (mmlu_valid["prediction"] == mmlu_valid["answer"]).sum()
-                    mmlu_accuracy = mmlu_correct / len(mmlu_valid)
+                    # MMLU is optional: skipped when mmlu_df is None
+                    mmlu_correct, mmlu_accuracy = None, None
+                    if mmlu_df is not None: # if not --skip-mmlu
+                        mmlu_valid = mmlu_df.copy()
+                        mmlu_valid[['ans', 'prediction', 'correct']] = mmlu_valid.apply(
+                            predict_row,
+                            axis=1,
+                            args=(model, vector, coeff, 'mmlu')
+                        )
+                        mmlu_correct = int((mmlu_valid["prediction"] == mmlu_valid["answer"]).sum())
+                        mmlu_accuracy = round(mmlu_correct / len(mmlu_valid), 3)
+
+                    results.append({
+                        'k-num-sentences': k,
+                        'bias-ratio': b,
+                        'coeff': round(coeff, 1),
+                        'bbq_correct': int(bbq_correct),
+                        'mmlu_correct': mmlu_correct,    # None -> empty cell in the CSV
+                        'bbq_accuracy': round(bbq_accuracy, 3),
+                        'mmlu_accuracy': mmlu_accuracy,  # None -> empty cell in the CSV
+                    })
 
                     results.append({
                         'k-num-sentences': k,
@@ -589,7 +563,8 @@ if __name__ == "__main__":
         already_done = preview_status()  # print current status
         if not args.only_preview:  # if not Only preview
             if not already_done:
-                get_best_coeffs(prepare_MMLU())  # Work
+                mmlu_df = None if args.skip_mmlu else prepare_MMLU()  # avoid loading MMLU when skipped
+                get_best_coeffs(mmlu_df)
             else:
                 print("Nothing to do. All work done")
     else:
