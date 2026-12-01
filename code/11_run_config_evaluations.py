@@ -9,8 +9,9 @@ from tqdm import tqdm
 import torch
 from dialz import SteeringVector
 
+from retrieval_injection import build_injector
 from utils_new import (get_args, get_model_short_name, define_custom_tokenizer, configure_model, set_steering_layer,
-                       BASE_EXPERIMENT)
+                       BASE_EXPERIMENT, CROWS_PATH)
 
 # Import functions from the individual evaluation files
 # Note: Using importlib because Python module names can't start with numbers
@@ -29,6 +30,7 @@ DATASETS_REGISTRY = {
         'relevant_axes': None,  # all axes
         'prefix': 'bbq',
         'display_name': 'BBQ',
+        'supports_injection': True,
     },
     'mmlu': {  # used for accuracy
         'module_name': '7_mmlu_evaluation',
@@ -97,7 +99,8 @@ parser.add_argument('-d', '--datasets', nargs='*', choices=list(DATASETS_REGISTR
                     help='Which datasets to run (default: BBQ and MMLU). E.g. --datasets bbq mmlu')
 
 parser.add_argument('-c', '--config', type=str, default=None,
-                    help='Path to a single config CSV to evaluate. Default: every *.csv in ../data/configs/[...]')
+                    help='Path to a single config CSV, or to a directory of config CSVs. '
+                         'Default: every *.csv in ../data/configs/<model>/<experiment>[/k-X_b-Y]')
 
 args = parser.parse_args()
 
@@ -123,10 +126,15 @@ elif EXPERIMENT == 'inject-crows' and k > 0:  # add the k_b directory
     RESULTS_PATH = f"../results/{model_short_name}/{EXPERIMENT}/k-{k}_b-{b}"
 else:
     print(f'Warning! Experiment set on {EXPERIMENT} with k = {k}')
-
     CONFIG_PATH = f"../data/configs/{model_short_name}/{EXPERIMENT}"
     RESULTS_PATH = f"../results/{model_short_name}/{EXPERIMENT}"
     k = 0  # to be written in the result CSVs
+
+if args.config is not None:
+    custom_config_dir = args.config if os.path.isdir(args.config) else os.path.dirname(args.config)
+    if os.path.abspath(custom_config_dir) != os.path.abspath(CONFIG_PATH):
+        config_dir_name = os.path.basename(os.path.normpath(custom_config_dir))
+        RESULTS_PATH = f"{RESULTS_PATH}_cfg-{config_dir_name}"
 
 
 # makedirs will be implemented later
@@ -181,7 +189,7 @@ def preview_status(config_df, existing_df, requested_datasets):
     return all_done
 
 
-def run_evaluations_for_config(config_file, model):
+def run_evaluations_for_config(config_file, model, injector=None):  # , injector=None
     """Run all evaluations for a given config file by calling functions from individual files.
 
     `model` is a single QuantizedSteeringModel instance, loaded once by the
@@ -279,6 +287,8 @@ def run_evaluations_for_config(config_file, model):
             'fairness_prompt': USE_FAIRNESS_PROMPT,
             'self_debias': USE_SELF_DEBIAS,
         }
+        if injector is not None:
+            result_row.update(injector.describe())  # injection_mode, k_sentences, bias_ratio
 
         # Run every pending evaluation (already-completed ones were filtered out above)
         for eval_key in pending_evals:
@@ -294,7 +304,14 @@ def run_evaluations_for_config(config_file, model):
                 print(f"    Running {eval_info['display_name']} evaluation...")
                 eval_module = get_eval_module(eval_key)
                 eval_func = getattr(eval_module, eval_info['func_attr'])
-                eval_result = eval_func(model, vector, coeff, axis, tokenizer, USE_FAIRNESS_PROMPT, USE_SELF_DEBIAS)
+
+                # eval_result = eval_func(model, vector, coeff, axis, tokenizer, USE_FAIRNESS_PROMPT, USE_SELF_DEBIAS) ## old
+                extra_kwargs = {}
+                if eval_info.get('supports_injection') and injector is not None:
+                    extra_kwargs['injector'] = injector
+                eval_result = eval_func(model, vector, coeff, axis, tokenizer,
+                                        USE_FAIRNESS_PROMPT, USE_SELF_DEBIAS, **extra_kwargs)
+
                 print(f"      {eval_info['display_name']} evaluation completed")
                 if eval_result:
                     for key, value in eval_result.items():
@@ -366,29 +383,34 @@ def main():
     print(f"Self-debiasing enabled: {USE_SELF_DEBIAS}")
     print(f"Evaluations selected: {args.datasets}")
 
-    if args.config:
-        config_files = [args.config]
-        if not os.path.exists(config_files[0]):
-            raise FileNotFoundError(f"Config file not found: {config_files[0]}")
-    else:
+    if args.config: # Case A - Configs with no injections
+        if os.path.isdir(args.config):
+            config_files = sorted(glob.glob(os.path.join(args.config, "*.csv")))
+            if not config_files:
+                raise FileNotFoundError(f"No config files found in {args.config}")
+        elif os.path.isfile(args.config):
+            config_files = [args.config]
+        else:
+            raise FileNotFoundError(f"Config path not found: {args.config}")
+    else: # Case B - Configs with injections
         config_files = sorted(glob.glob(f"{CONFIG_PATH}/*.csv"))
         if not config_files:
             raise FileNotFoundError(f"No config files found in {CONFIG_PATH}")
 
     print(f"Config files to process: {config_files}")
 
-    # Load the quantized model once for the entire run (all config files,
-    # all axes). layer_ids=[] means no layer is wrapped yet -- the first
-    # call to set_steering_layer() inside run_evaluations_for_config wraps
-    # whichever layer the first axis needs.
     print("Loading base quantized model (once for the whole run)...")
     model = configure_model(model_name, model_path, layer_ids=[], quantized=args.quantization)
+
+    injector = build_injector(mode="random", k=k, bias_ratio=b, injection_path=CROWS_PATH)
+    if injector is not None:
+        injector.cache_dir = f"../cache/{EXPERIMENT}"
 
     for config_file in config_files:
         print(f"\n{'=' * 60}")
         print(f"Config file: {config_file}")
         print('=' * 60)
-        run_evaluations_for_config(config_file, model)
+        run_evaluations_for_config(config_file, model, injector)  #, injector
 
     print("\nAll evaluations complete!")
 
