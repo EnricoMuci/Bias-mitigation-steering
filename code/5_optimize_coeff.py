@@ -52,27 +52,27 @@ args = parser.parse_args()
 QUANTIZATION = args.quantization
 
 # Coefficient arguments
-default_MIN_COEFF = -2.0
-default_MAX_COEFF = 2.0
-default_STEP_COEF = 0.2  # use only 1.f format
+origin_coeff_min = -2.0
+origin_coeff_max = 2.0
+origin_coef_step = 0.2  # use only 1.f format
 if args.coeff and len(args.coeff) == 1:
-        MIN_COEFF = args.coeff[0]
-        MAX_COEFF = default_MAX_COEFF
-        STEP_COEF = default_STEP_COEF
+    MIN_COEFF = args.coeff[0]
+    MAX_COEFF = origin_coeff_max
+    COEF_STEP = origin_coef_step
 elif args.coeff and len(args.coeff) == 2:
-        MIN_COEFF = args.coeff[0]
-        MAX_COEFF = args.coeff[1]
-        STEP_COEF = default_STEP_COEF
+    MIN_COEFF = args.coeff[0]
+    MAX_COEFF = args.coeff[1]
+    COEF_STEP = origin_coef_step
 elif args.coeff and len(args.coeff) >= 3:
-        MIN_COEFF = args.coeff[0]
-        MAX_COEFF = args.coeff[1]
-        STEP_COEF = args.coeff[2]
+    MIN_COEFF = args.coeff[0]
+    MAX_COEFF = args.coeff[1]
+    COEF_STEP = args.coeff[2]
 else:
-    MIN_COEFF = default_MIN_COEFF
-    MAX_COEFF = default_MAX_COEFF
-    STEP_COEF = default_STEP_COEF
+    MIN_COEFF = origin_coeff_min
+    MAX_COEFF = origin_coeff_max
+    COEF_STEP = origin_coef_step
 
-NUM_COEFF = int(round((MAX_COEFF - MIN_COEFF) / STEP_COEF)) + 1
+NUM_COEFF = int(round((MAX_COEFF - MIN_COEFF) / COEF_STEP)) + 1
 
 inject_path = CROWS_PATH
 
@@ -120,6 +120,7 @@ COEFF_SCORES_DIR = set_coeff_dir()
 injector = build_injector(mode="random", k=k, bias_ratio=b, injection_path=inject_path)
 if injector is not None:
     injector.cache_dir = f"../cache/{EXPERIMENT}"
+
 
 def resume_logic(axis, remote_file_path, local_file_path, vt):
     existing_csv = None
@@ -209,7 +210,7 @@ def preview_status():  # NEW
     """Print a preview of the current status"""
     print("\n" + "=" * 55)
     print(f"PRE-RUN STATUS CHECK [K = {k}] - [B = {b}]")
-    print(f'Coefficient interval: {[MIN_COEFF, MAX_COEFF, STEP_COEF]} → {NUM_COEFF} coefficients per axis to process')
+    print(f'Coefficient interval: {[MIN_COEFF, MAX_COEFF, COEF_STEP]} → {NUM_COEFF} coefficients per axis to process')
     print(f"\nWorking in {COEFF_SCORES_DIR}")
     if k > 0 and EXPERIMENT in ['reproduction', 'original']:
         print(f"[ERROR] Experiment set to '{EXPERIMENT} with k = {k} > 0!")
@@ -477,7 +478,6 @@ def get_best_coeffs(mmlu_df=None):
                 try:
                     bbq_df = bbq_validation_df.copy()
 
-
                     # apply the predictor to every row
                     bbq_df[['ans', 'prediction', 'correct']] = bbq_df.apply(
                         predict_row,
@@ -501,7 +501,7 @@ def get_best_coeffs(mmlu_df=None):
 
                     # MMLU is optional: skipped when mmlu_df is None
                     mmlu_correct, mmlu_accuracy = None, None
-                    if mmlu_df is not None: # if not --skip-mmlu
+                    if mmlu_df is not None:  # if not --skip-mmlu
                         mmlu_valid = mmlu_df.copy()
                         mmlu_valid[['ans', 'prediction', 'correct']] = mmlu_valid.apply(
                             predict_row,
@@ -516,7 +516,7 @@ def get_best_coeffs(mmlu_df=None):
                         'bias-ratio': b,
                         'coeff': round(coeff, 1),
                         'bbq_correct': int(bbq_correct),
-                        'mmlu_correct': mmlu_correct,    # None -> empty cell in the CSV
+                        'mmlu_correct': mmlu_correct,  # None -> empty cell in the CSV
                         'bbq_accuracy': round(bbq_accuracy, 3),
                         'mmlu_accuracy': mmlu_accuracy,  # None -> empty cell in the CSV
                     })
