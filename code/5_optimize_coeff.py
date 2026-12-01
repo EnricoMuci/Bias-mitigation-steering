@@ -122,13 +122,10 @@ if injector is not None:
     injector.cache_dir = f"../cache/{EXPERIMENT}"
 
 
-def resume_logic(axis, remote_file_path, local_file_path, vt):
+def resume_logic(axis, local_file_path, vt):
     existing_csv = None
     print(' ')
-    if args.colab and os.path.exists(remote_file_path):
-        existing_csv = pd.read_csv(remote_file_path)
-        print(f"Resuming {axis}-{vt} from Drive file ({len(existing_csv)} coefficients already done).")
-    elif os.path.exists(local_file_path):
+    if os.path.exists(local_file_path):
         existing_csv = pd.read_csv(local_file_path)
         print(f"Resuming {axis}-{vt} from local file ({len(existing_csv)} coefficients already done).")
     else:
@@ -245,12 +242,6 @@ def preview_status():  # NEW
             layer = row['max_layer']
 
             found_path = None
-            if args.colab:
-                remote_dir = (f"{REMOTE_DRIVE_THESIS_PROJECT}/data/coeff_scores/"
-                              f"{model_short_name}/{EXPERIMENT}/{vt_dir}")
-                remote_fp = os.path.join(remote_dir, coeff_csv_name)
-                if os.path.exists(remote_fp):
-                    found_path = remote_fp
 
             if found_path is None:
                 local_fp = os.path.join(COEFF_SCORES_DIR, vt_dir, coeff_csv_name)
@@ -346,7 +337,7 @@ def predict_row(row, model, vector, coeff, task):
     })
 
 
-def save_results(results_df, local_file_path, remote_file_path, sort_key: str = 'coeff'):
+def save_results(results_df, local_file_path, sort_key: str = 'coeff'):
     """Save results to local path, and to Drive if on Colab."""
     if sort_key is not None:
         if sort_key not in results_df.columns:
@@ -355,8 +346,6 @@ def save_results(results_df, local_file_path, remote_file_path, sort_key: str = 
             results_df = results_df.sort_values(by='coeff').reset_index(drop=True)
 
     results_df.to_csv(local_file_path, index=False)
-    if args.colab:
-        results_df.to_csv(remote_file_path, index=False)
 
 
 def get_best_coeffs(mmlu_df=None):
@@ -425,19 +414,12 @@ def get_best_coeffs(mmlu_df=None):
             os.makedirs(local_dir_path, exist_ok=True)
             local_file_path = os.path.join(local_dir_path, csv_name)
 
-            if args.colab:  # In Colab, it creates the remote vt path to manage session aborts
-                remote_dir_path = (f"{REMOTE_DRIVE_THESIS_PROJECT}/data/coeff_scores/"
-                                   f"{model_short_name}-{EXPERIMENT}/k-{k}_b-{b}/{vt}")
-                os.makedirs(remote_dir_path, exist_ok=True)
-                remote_file_path = os.path.join(remote_dir_path, csv_name)
-            else:  # No Google Drive
-                remote_file_path = ''
 
             results = []
             completed_coeffs = set()
 
             # Resume logic, to avoid previous coefficients
-            existing_csv = resume_logic(axis, remote_file_path, local_file_path, vt)
+            existing_csv = resume_logic(axis, local_file_path, vt)
 
             if existing_csv is not None:
                 results = existing_csv.to_dict('records')
@@ -524,7 +506,7 @@ def get_best_coeffs(mmlu_df=None):
 
                     # AUTOSAVE: the vt is overwritten at every calculated coefficient
                     results_df = pd.DataFrame(results)
-                    save_results(results_df, local_file_path, remote_file_path)
+                    save_results(results_df, local_file_path)
 
                 except Exception as err:
                     # Log and continue: do NOT let a single coeff crash the whole run
@@ -535,7 +517,7 @@ def get_best_coeffs(mmlu_df=None):
             # Final explicit save after completing all coefficients for this axis
             if results:
                 results_df = pd.DataFrame(results)
-                save_results(results_df, local_file_path, remote_file_path)
+                save_results(results_df, local_file_path)
                 print(f"Completed {axis}: {len(results)} coefficients saved.\n")
         # for axes (files in /bbq_validate, rows in /best_layers)
     # for vector-type files (train, train+prompt)
