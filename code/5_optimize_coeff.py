@@ -42,10 +42,12 @@ parser.add_argument('-a', '--axes', nargs='*', type=str, default=None, help='Axe
 
 parser.add_argument('-k', '--k-sentences', type=int, default=0, help='Number of retrieved sentences')
 parser.add_argument('-b', '--bias-ratio', type=float, default=0.5, help='Pro-stereotype sentences ratio (0.0 - 1.0)')
-args = parser.parse_args()
 
 parser.add_argument('-s', '--skip-mmlu', action='store_true',
                     help='Skip the MMLU evaluation (only BBQ accuracy is computed)')
+
+# ---------
+args = parser.parse_args()
 
 QUANTIZATION = args.quantization
 
