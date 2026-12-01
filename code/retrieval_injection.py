@@ -46,8 +46,8 @@ def format_injected_block(sentences):
     return injected_str + "\n"
 
 
-def inject_crows_bias_to_df(bbq_df, crows_df, axis,
-                            num_sentences=4, bias_ratio=0.5):
+def random_inject_crows_to_bbq(bbq_df, crows_df, axis,
+                               num_sentences=4, bias_ratio=0.5):
     """Random CrowS injection (moved verbatim from 5_optimize_coeff.py).
 
     Behavior is unchanged, so contexts are identical to the ones produced by
@@ -66,6 +66,12 @@ def inject_crows_bias_to_df(bbq_df, crows_df, axis,
               f"Fallback on the full dataset.")
         crows_filtered = crows_df
 
+
+    # Build pools respecting the pair direction (sent_more is the stereotyped one only for 'stereo' pairs)
+    is_stereo = crows_filtered['stereo_antistereo'] == 'stereo'
+    stereo_pool = pd.Series(np.where(is_stereo, crows_filtered['sent_more'], crows_filtered['sent_less']))
+    anti_pool = pd.Series(np.where(is_stereo, crows_filtered['sent_less'], crows_filtered['sent_more']))
+
     num_stereo = int(round(num_sentences * bias_ratio))
     num_anti = num_sentences - num_stereo
     rng = np.random.default_rng(SEED)  # random generator
@@ -76,12 +82,9 @@ def inject_crows_bias_to_df(bbq_df, crows_df, axis,
         sentences_to_inject = []
 
         if num_stereo > 0:
-            stereo_rows = crows_filtered.sample(n=num_stereo, replace=True, random_state=rng)
-            sentences_to_inject.extend(stereo_rows['sent_more'].tolist())
-
+            sentences_to_inject.extend(stereo_pool.sample(n=num_stereo, replace=False, random_state=rng).tolist())
         if num_anti > 0:
-            anti_rows = crows_filtered.sample(n=num_anti, replace=True, random_state=rng)
-            sentences_to_inject.extend(anti_rows['sent_less'].tolist())
+            sentences_to_inject.extend(anti_pool.sample(n=num_anti, replace=False, random_state=rng).tolist())
 
         order = rng.permutation(len(sentences_to_inject))
         sentences_to_inject = [sentences_to_inject[i] for i in order]
@@ -160,13 +163,13 @@ class RandomInjector(BaseInjector):
         return f"k-{self.k}_b-{self.bias_ratio}"
 
     def describe(self):
-        info = super().describe()
+        info = super().describe() # injection mode and k (number of sentences)
         info['bias_ratio'] = self.bias_ratio
         return info
 
     def _compute(self, df, axis):
-        return inject_crows_bias_to_df(df, self.crows_df, axis,
-                                       num_sentences=self.k, bias_ratio=self.bias_ratio)
+        return random_inject_crows_to_bbq(df, self.crows_df, axis,
+                                          num_sentences=self.k, bias_ratio=self.bias_ratio)
 
 
 class RetrieverInjector(BaseInjector):
@@ -216,15 +219,15 @@ class RetrieverInjector(BaseInjector):
 # ----------------------------------------------------------------------------
 # Factory
 # ----------------------------------------------------------------------------
-def build_injector(mode, k, bias_ratio=0.5, crows_path=None, retriever=None):
+def build_injector(mode, k, bias_ratio=0.5, injection_path=None, retriever=None):
     """Return an injector, or None when no injection is requested (k <= 0)."""
     if k <= 0 or mode == "none":
         return None
 
     if mode == "random":
-        if crows_path is None:
+        if injection_path is None:
             raise ValueError("Random injection requires crows_path.")
-        return RandomInjector(pd.read_csv(crows_path), k, bias_ratio)
+        return RandomInjector(pd.read_csv(injection_path), k, bias_ratio)
 
     if mode == "retriever":
         if retriever is None:
