@@ -55,22 +55,18 @@ QUANTIZATION = args.quantization
 default_MIN_COEFF = -2.0
 default_MAX_COEFF = 2.0
 default_STEP_COEF = 0.2  # use only 1.f format
-if not args.coeff:
-    MIN_COEFF = default_MIN_COEFF
-    MAX_COEFF = default_MAX_COEFF
-    STEP_COEF = default_STEP_COEF
-elif len(args.coeff) == 1:
-    MIN_COEFF = args.coeff[0]
-    MAX_COEFF = default_MAX_COEFF
-    STEP_COEF = default_STEP_COEF
-elif len(args.coeff) == 2:
-    MIN_COEFF = args.coeff[0]
-    MAX_COEFF = args.coeff[1]
-    STEP_COEF = default_STEP_COEF
-elif len(args.coeff) == 3:
-    MIN_COEFF = args.coeff[0]
-    MAX_COEFF = args.coeff[1]
-    STEP_COEF = args.coeff[2]
+if args.coeff and len(args.coeff) == 1:
+        MIN_COEFF = args.coeff[0]
+        MAX_COEFF = default_MAX_COEFF
+        STEP_COEF = default_STEP_COEF
+elif args.coeff and len(args.coeff) == 2:
+        MIN_COEFF = args.coeff[0]
+        MAX_COEFF = args.coeff[1]
+        STEP_COEF = default_STEP_COEF
+elif args.coeff and len(args.coeff) >= 3:
+        MIN_COEFF = args.coeff[0]
+        MAX_COEFF = args.coeff[1]
+        STEP_COEF = args.coeff[2]
 else:
     MIN_COEFF = default_MIN_COEFF
     MAX_COEFF = default_MAX_COEFF
