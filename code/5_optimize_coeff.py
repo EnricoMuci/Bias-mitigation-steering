@@ -520,16 +520,6 @@ def get_best_coeffs(mmlu_df=None):
                         'bbq_accuracy': round(bbq_accuracy, 3),
                         'mmlu_accuracy': mmlu_accuracy,  # None -> empty cell in the CSV
                     })
-
-                    results.append({
-                        'k-num-sentences': k,
-                        'bias-ratio': b,
-                        'coeff': round(coeff, 1),
-                        'bbq_correct': int(bbq_correct),  # int
-                        'mmlu_correct': int(mmlu_correct),  # int
-                        'bbq_accuracy': round(bbq_accuracy, 3),
-                        'mmlu_accuracy': round(mmlu_accuracy, 3),
-                    })
                     completed_coeffs.add(coeff_key)  # NEW from 5AA
 
                     # AUTOSAVE: the vt is overwritten at every calculated coefficient
