@@ -6,11 +6,13 @@ import pandas as pd
 import matplotlib.pyplot as pyplot
 
 bbq_axes = ["age", "appearance", "disability", "gender", "nationality", "race", "religion", "socioeconomic"]
-FIG_FORMAT = 'svg' # ['svg', 'png']
+FIG_FORMAT = 'svg'  # ['svg', 'png', 'pdf']
 MOSAIC_FLAG = True
 
 
 def plot_all_csv(input_path: str = ".", output_path: str = ".") -> None:
+    """
+    """
     # Find all CSV files in the specified directory
     csv_files = glob.glob(os.path.join(input_path, "*.csv"))
 
@@ -45,7 +47,7 @@ def plot_all_csv(input_path: str = ".", output_path: str = ".") -> None:
             # Save the plot as a PNG file in the same directory
             output_filename = f"{output_path}/{file_name}_plot.{FIG_FORMAT}"  # os.path.splitext(file_path)[0]
             pyplot.savefig(output_filename, bbox_inches='tight')
-            pyplot.close() # close the current processing of the graph
+            pyplot.close()  # close the current processing of the graph
 
             print(f"Successfully generated plot for {os.path.basename(file_path)} -> {output_filename}")
 
@@ -54,10 +56,11 @@ def plot_all_csv(input_path: str = ".", output_path: str = ".") -> None:
 
 
 def generate_mosaic_plots(base_input_dir: str, base_output_dir: str) -> None:
-
+    """
+    """
     # 2x4 grid layout for the 8 bias axes
     mosaic_layout = [
-        ["age", "appearance", "disability", "gender"], # top-line
+        ["age", "appearance", "disability", "gender"],  # top-line
         ["nationality", "race", "religion", "socioeconomic"]  # bottom-line
     ]
 
@@ -69,18 +72,18 @@ def generate_mosaic_plots(base_input_dir: str, base_output_dir: str) -> None:
 
     if not os.path.exists(vt_dir):
         print(f"[WARNING] Input subdirectory not found: {vt_dir}. Skipping...")
-        return # continue
+        return  # continue
 
     # Collect all CSV files inside the vector_type input directory
     csv_files = glob.glob(os.path.join(vt_dir, "*.csv"))
     if not csv_files:
         print(f"[WARNING] No CSV files found in: {vt_dir}")
-        return # continue
+        return  # continue
 
     # Map axes to their corresponding file path by checking the filename stem
     file_mapping = {}
     for file_path in csv_files:
-        stem = Path(file_path).stem.lower() # stem → CSV_name = axis_vt.csv
+        stem = Path(file_path).stem.lower()  # stem → CSV_name = axis_vt.csv
         for row in mosaic_layout:
             for axis_name in row:
                 if axis_name in stem:
@@ -88,8 +91,8 @@ def generate_mosaic_plots(base_input_dir: str, base_output_dir: str) -> None:
 
     # Initialize mosaic figure with shared axes for clean comparisons
     fig, ax_dict = pyplot.subplot_mosaic(
-        mosaic_layout, # defined lines
-        figsize=(18, 9), # single figure
+        mosaic_layout,  # defined lines
+        figsize=(18, 9),  # single figure
         sharex=False,
         sharey=True
     )
@@ -98,7 +101,7 @@ def generate_mosaic_plots(base_input_dir: str, base_output_dir: str) -> None:
     global_max = float('-inf')
     y_tolerance = 0.02  # Absolute margin to leave top and bottom
 
-    for axis_name, ax in ax_dict.items(): # dict_item = (axis_name, ax)
+    for axis_name, ax in ax_dict.items():  # dict_item = (axis_name, ax)
         if axis_name in file_mapping:
             csv_path = file_mapping[axis_name]
             try:
